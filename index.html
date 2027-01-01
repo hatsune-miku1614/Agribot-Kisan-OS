@@ -4,1073 +4,428 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KisanOS v3.3 — Smart Field Dashboard</title>
-  <!-- Load Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Load Inter & Noto Sans Devanagari for crisp English & Hindi/Braj Bhasha rendering -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --blue: #38bdf8;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+    h1 { margin: 0; font-size: 1.35rem; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge {
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      color: var(--text);
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .val { font-size: 1.55rem; font-weight: 700; margin-top: 6px; }
+    .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+    button, select, input {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 9px 13px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+    }
+    button { cursor: pointer; }
+    button:hover { border-color: var(--blue); }
+    button.on { background: #15803d; border-color: #22c55e; }
+    button.off { background: #991b1b; border-color: #ef4444; }
+    button.bt { background: #0369a1; border-color: #38bdf8; }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+    .advice { border-left: 4px solid var(--accent); line-height: 1.5; }
+    .log {
+      background: #090d16;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      height: 160px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+    }
+    .foot { color: var(--muted); font-size: 0.78rem; margin-top: 8px; line-height: 1.45; }
+    code { color: #93c5fd; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>KisanOS v3.3 — Field Telemetry &amp; Control</h1>
+        <div id="statusLine" class="sub">Ready</div>
+      </div>
+      <div class="badges">
+        <div id="srcBadge" class="badge">Source: --</div>
+        <div id="btBadge" class="badge">BT SPP: --</div>
+        <div id="pumpBadge" class="badge">Pump: --</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="label" style="margin-bottom:8px;">Connection Settings</div>
+      <div class="bar" style="margin-bottom:0;">
+        <input id="hostInput" type="text" style="min-width:230px;" placeholder="http://192.168.4.1" />
+        <button onclick="saveHost()">Save ESP32 URL</button>
+        <select id="modeSel" onchange="onModeChange()">
+          <option value="auto">Mode: Auto (Wi-Fi + BT)</option>
+          <option value="wifi">Mode: Wi-Fi HTTP Only</option>
+          <option value="bt">Mode: BT Serial Only</option>
+          <option value="demo">Mode: Simulated Preview</option>
+        </select>
+        <button id="btnBtConnect" class="bt" onclick="toggleBtSerial()">Connect BT Serial Port</button>
+      </div>
+      <div class="foot">
+        If the ESP32 is on another LAN IP or SoftAP (<code>http://192.168.4.1</code>), enter its base URL above. Note: if opening over <code>https://</code> (like GitHub Pages) and the ESP32 uses plain <code>http://</code>, browsers may block mixed-content HTTP requests—in that case open the page from the ESP32's local IP/AP or use Bluetooth Serial / local hosting.
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card"><div class="label">Soil Probe 1</div><div id="s1" class="val">--%</div></div>
+      <div class="card"><div class="label">Soil Probe 2</div><div id="s2" class="val">--%</div></div>
+      <div class="card"><div class="label">Avg Soil Moisture</div><div id="soil" class="val">--%</div></div>
+      <div class="card"><div class="label">Temperature</div><div id="temp" class="val">-- °C</div></div>
+      <div class="card"><div class="label">Humidity</div><div id="hum" class="val">--%</div></div>
+      <div class="card"><div class="label">Air Quality (AQI)</div><div id="aqi" class="val">--</div></div>
+    </div>
+
+    <div class="bar">
+      <button id="btnOn" class="on" onclick="sendPump('on')">Pump ON</button>
+      <button id="btnOff" class="off" onclick="sendPump('off')">Pump OFF</button>
+      <button onclick="sendCommand('AUTO ON')">Auto Dry ON</button>
+      <button onclick="sendCommand('AUTO OFF')">Auto Dry OFF</button>
+      <select id="langSel" onchange="requestAdvice()">
+        <option value="0">English</option>
+        <option value="1">Hindi (हिन्दी)</option>
+        <option value="2">Braj (ब्रज)</option>
+      </select>
+      <button onclick="sendCommand('STATUS')">Refresh Status</button>
+      <button onclick="requestAdvice()">Get Advice</button>
+    </div>
+
+    <div class="bar">
+      <input id="rawCmd" type="text" style="flex:1; min-width:200px;" placeholder="Send command (PUMP ON, PUMP OFF, AUTO ON, STATUS, ADVICE, HELP)" onkeydown="if(event.key==='Enter') sendCustomCmd()" />
+      <button onclick="sendCustomCmd()">Send Command</button>
+    </div>
+
+    <div class="panel advice">
+      <div class="label">Field Advisory</div>
+      <div id="adviceText" style="margin-top:6px;">Waiting for advisory...</div>
+    </div>
+
+    <div class="panel">
+      <div class="bar" style="margin-bottom:8px; justify-content:space-between;">
+        <div class="label">Live Telemetry &amp; Bluetooth Serial Log</div>
+        <button onclick="clearLog()" style="padding:5px 10px; font-size:0.8rem;">Clear Log</button>
+      </div>
+      <div id="logBox" class="log"></div>
+    </div>
+  </div>
+
   <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            kisan: {
-              primary: '#0f6b43',
-              accent: '#157d4c',
-              light: '#e3eee4',
-              soft: '#f2f7f3',
-              dark: '#0b3b2b',
-              amber: '#d68910',
-              red: '#c63e34',
+    const STORAGE_KEY = 'kisanos_esp_base_url';
+    let btPort = null;
+    let btReader = null;
+    let btKeepReading = false;
+    let btPartial = '';
+    let lastJsonSource = 'none';
+    let demoPump = false;
+    let demoAuto = false;
+
+    function defaultBaseUrl() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return saved;
+      if (location.protocol === 'http:' && location.hostname) {
+        return location.origin;
+      }
+      return 'http://192.168.4.1';
+    }
+
+    function getBaseUrl() {
+      const raw = document.getElementById('hostInput').value.trim();
+      return raw.replace(/\/+$/, '');
+    }
+
+    function saveHost() {
+      const clean = getBaseUrl() || 'http://192.168.4.1';
+      document.getElementById('hostInput').value = clean;
+      localStorage.setItem(STORAGE_KEY, clean);
+      appendLog('CFG', 'Saved ESP32 URL: ' + clean);
+      pollWifiState(true);
+    }
+
+    function appendLog(tag, msg) {
+      const box = document.getElementById('logBox');
+      const now = new Date().toLocaleTimeString();
+      box.textContent += `[${now}] [${tag}] ${msg}\n`;
+      if (box.textContent.length > 16000) {
+        box.textContent = box.textContent.slice(-12000);
+      }
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function clearLog() {
+      document.getElementById('logBox').textContent = '';
+    }
+
+    function applyState(d, sourceLabel) {
+      lastJsonSource = sourceLabel;
+      document.getElementById('s1').textContent = (d.s1 !== null && d.s1 !== undefined) ? Number(d.s1).toFixed(1) + '%' : '--';
+      document.getElementById('s2').textContent = (d.s2 !== null && d.s2 !== undefined) ? Number(d.s2).toFixed(1) + '%' : '--';
+      document.getElementById('soil').textContent = (d.soil !== null && d.soil !== undefined) ? Number(d.soil).toFixed(1) + '%' : '--';
+      document.getElementById('temp').textContent = (d.t !== null && d.t !== undefined) ? Number(d.t).toFixed(1) + ' °C' : '--';
+      document.getElementById('hum').textContent = (d.h !== null && d.h !== undefined) ? Number(d.h).toFixed(1) + '%' : '--';
+      document.getElementById('aqi').textContent = (d.aqi !== null && d.aqi !== undefined) ? Math.round(Number(d.aqi)) : '--';
+
+      document.getElementById('srcBadge').textContent = 'Source: ' + sourceLabel;
+      document.getElementById('btBadge').textContent = 'BT SPP: ' + (d.btConnected ? 'Connected' : 'Ready');
+      const pumpBadge = document.getElementById('pumpBadge');
+      pumpBadge.textContent = 'Pump: ' + (d.pump ? 'ON' : 'OFF') + (d.uptimeSec !== undefined ? ' (' + d.uptimeSec + 's)' : '');
+      pumpBadge.style.borderColor = d.pump ? '#22c55e' : '#334155';
+
+      document.getElementById('statusLine').textContent =
+        `FW: ${d.fw || 'KisanOS-v3.3'} | IP: ${d.ip || '--'} | AutoDry: ${d.auto ? 'ON' : 'OFF'}`;
+    }
+
+    function buildDemoState() {
+      const t = Date.now() / 1000;
+      const s1 = 42 + Math.sin(t * 0.2) * 5;
+      const s2 = 46 + Math.cos(t * 0.2) * 5;
+      return {
+        fw: 'KisanOS-v3.3-SIM',
+        ip: '192.168.4.1',
+        s1: Number(s1.toFixed(1)),
+        s2: Number(s2.toFixed(1)),
+        soil: Number(((s1 + s2) / 2).toFixed(1)),
+        t: 28.4,
+        h: 62.0,
+        aqi: 68,
+        pump: demoPump,
+        auto: demoAuto,
+        btConnected: false,
+        uptimeSec: Math.floor(performance.now() / 1000),
+        aiSeq: 1
+      };
+    }
+
+    async function writeBtLine(text) {
+      if (!btPort || !btPort.writable) return false;
+      const writer = btPort.writable.getWriter();
+      await writer.write(new TextEncoder().encode(text.trim() + '\n'));
+      writer.releaseLock();
+      appendLog('BT-TX', text.trim());
+      return true;
+    }
+
+    async function readBtLoop() {
+      const decoder = new TextDecoder();
+      while (btPort && btPort.readable && btKeepReading) {
+        btReader = btPort.readable.getReader();
+        try {
+          while (btKeepReading) {
+            const { value, done } = await btReader.read();
+            if (done) break;
+            if (value) {
+              btPartial += decoder.decode(value, { stream: true });
+              let idx;
+              while ((idx = btPartial.indexOf('\n')) >= 0) {
+                const line = btPartial.slice(0, idx).trim();
+                btPartial = btPartial.slice(idx + 1);
+                if (!line) continue;
+                appendLog('BT-RX', line);
+                if (line.startsWith('{')) {
+                  try {
+                    applyState(JSON.parse(line), 'Bluetooth Serial');
+                  } catch (_) {}
+                } else if (!line.startsWith('OK:') && !line.startsWith('ERR:') && !line.startsWith('WARN:')) {
+                  document.getElementById('adviceText').textContent = line;
+                }
+              }
             }
-          },
-          fontFamily: {
-            sans: ['Inter', 'Noto Sans Devanagari', 'system-ui', 'sans-serif'],
+          }
+        } catch (err) {
+          if (btKeepReading) appendLog('BT-ERR', err.message || String(err));
+        } finally {
+          if (btReader) {
+            btReader.releaseLock();
+            btReader = null;
           }
         }
       }
-    };
-  </script>
-  <style>
-    body {
-      background-color: #f4f8f5;
-      color: #0b3b2b;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .bar-track {
-      background-color: #e3eee4;
-      border-radius: 9999px;
-      overflow: hidden;
-    }
-    .bar-fill {
-      height: 100%;
-      border-radius: 9999px;
-      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.35s ease;
-    }
-    .pulse-dot {
-      animation: pulse-ring 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-    }
-    @keyframes pulse-ring {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.45; transform: scale(0.88); }
-    }
-    .log-scroll::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-    .log-scroll::-webkit-scrollbar-track {
-      background: #0b2419;
-    }
-    .log-scroll::-webkit-scrollbar-thumb {
-      background: #1f5c41;
-      border-radius: 9999px;
-    }
-  </style>
-</head>
-<body class="min-h-screen flex flex-col font-sans antialiased">
-
-  <!-- Toast notification container (replaces alert/confirm) -->
-  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-5 py-3 rounded-2xl bg-kisan-dark text-white text-sm font-medium shadow-xl border border-emerald-700/50 transition-all duration-300 max-w-[92vw] text-center"></div>
-
-  <!-- Top Header -->
-  <header class="bg-kisan-primary text-white shadow-md sticky top-0 z-30">
-    <div class="max-w-5xl mx-auto px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-      <!-- Brand & Status -->
-      <div class="flex items-center justify-between sm:justify-start gap-3">
-        <div class="flex items-center gap-2.5">
-          <!-- Leaf SVG Icon -->
-          <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center border border-white/20 shrink-0">
-            <svg class="w-6 h-6 text-emerald-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
-              <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
-            </svg>
-          </div>
-          <div>
-            <div class="flex items-center gap-2">
-              <h1 class="text-xl font-extrabold tracking-tight leading-none">KisanOS</h1>
-              <span class="text-[11px] font-semibold bg-white/15 px-2 py-0.5 rounded-full text-emerald-100">v3.3</span>
-            </div>
-            <p class="text-xs text-emerald-100/90 mt-0.5">Smart Field Bluetooth Monitor</p>
-          </div>
-        </div>
-
-        <!-- Mobile-friendly Connection Badge -->
-        <span id="statusBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/15 border border-white/20 text-white whitespace-nowrap">
-          <span id="statusDot" class="w-2 h-2 rounded-full bg-red-300"></span>
-          <span id="statusText">Disconnected</span>
-        </span>
-      </div>
-
-      <!-- Controls: Board IP + Connect Button -->
-      <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
-        <button id="ipChip" type="button" title="Tap to copy Board IP" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 transition text-xs font-medium border border-white/15 cursor-pointer">
-          <svg class="w-3.5 h-3.5 text-emerald-200 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>
-          </svg>
-          <span class="text-emerald-100">IP:</span>
-          <span id="boardIp" class="font-mono font-semibold tracking-wide">—</span>
-          <svg class="w-3.5 h-3.5 text-emerald-200/80 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
-          </svg>
-        </button>
-
-        <button id="connectBtn" type="button" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white text-kisan-primary hover:bg-emerald-50 active:scale-95 transition font-bold text-sm shadow-sm cursor-pointer">
-          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m7 7 10 10-5 5V2l5 5L7 17"/>
-          </svg>
-          <span id="connectBtnText">Connect Bluetooth</span>
-        </button>
-      </div>
-    </div>
-  </header>
-
-  <!-- Main Content -->
-  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-5 space-y-5">
-
-    <!-- Sub-toolbar: Last Updated + Simulate Data Toggle -->
-    <div class="flex flex-wrap items-center justify-between gap-2 bg-white rounded-2xl px-4 py-2.5 shadow-sm border border-emerald-100">
-      <div class="flex items-center gap-2 text-xs sm:text-sm text-kisan-dark/80">
-        <span class="inline-block w-2 h-2 rounded-full bg-kisan-accent" id="streamDot"></span>
-        <span>Last reading: <strong id="lastUpdated" class="font-semibold text-kisan-dark">Waiting for ESP32…</strong></span>
-        <span id="bleFlagBadge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-kisan-light text-kisan-primary">BLE Live</span>
-      </div>
-
-      <button id="simToggleBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-kisan-accent/30 bg-kisan-soft text-kisan-primary hover:bg-kisan-light active:scale-95 transition cursor-pointer">
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polygon points="5 3 19 12 5 21 5 3"/>
-        </svg>
-        <span id="simToggleText">Simulate Data</span>
-      </button>
-    </div>
-
-    <!-- 1. Sensor Progress Bars Grid -->
-    <section class="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-emerald-100 space-y-5">
-      <div class="flex items-center justify-between">
-        <h2 class="text-base sm:text-lg font-bold text-kisan-dark flex items-center gap-2">
-          <svg class="w-5 h-5 text-kisan-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2v20"/><path d="m17 5-5-3-5 3"/><path d="m17 19-5 3-5-3"/><path d="M2 12h20"/><path d="m5 7-3 5 3 5"/><path d="m19 7 3 5-3 5"/>
-          </svg>
-          Live Field Sensors
-        </h2>
-        <span class="text-xs font-medium text-kisan-dark/60">Auto-updates from ESP32 stream</span>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <!-- Air Humidity -->
-        <div class="p-4 rounded-2xl bg-kisan-soft/60 border border-emerald-100/80 space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="w-8 h-8 rounded-xl bg-white shadow-sm flex items-center justify-center text-kisan-accent">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
-                </svg>
-              </span>
-              <div>
-                <div class="text-sm font-bold text-kisan-dark">Air Humidity</div>
-                <div class="text-[11px] text-kisan-dark/60">Target: 30% – 70%</div>
-              </div>
-            </div>
-            <div class="text-right">
-              <div id="humVal" class="text-xl font-extrabold text-kisan-dark tabular-nums">--%</div>
-              <span id="humStatus" class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full bg-kisan-light text-kisan-dark/70">Waiting</span>
-            </div>
-          </div>
-          <div class="bar-track h-3.5 w-full">
-            <div id="humBar" class="bar-fill bg-kisan-accent" style="width: 0%;"></div>
-          </div>
-          <div class="flex justify-between text-[10px] font-medium text-kisan-dark/50 px-0.5">
-            <span>0%</span><span>30%</span><span>70%</span><span>85%</span><span>100%</span>
-          </div>
-        </div>
-
-        <!-- Soil Moisture (Average + S1/S2) -->
-        <div class="p-4 rounded-2xl bg-kisan-soft/60 border border-emerald-100/80 space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="w-8 h-8 rounded-xl bg-white shadow-sm flex items-center justify-center text-kisan-accent">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/>
-                </svg>
-              </span>
-              <div>
-                <div class="text-sm font-bold text-kisan-dark">Soil Moisture</div>
-                <div class="text-[11px] font-semibold text-kisan-dark/70 flex items-center gap-2">
-                  <span>S1: <strong id="soil1Val" class="text-kisan-dark">--%</strong></span>
-                  <span class="text-kisan-dark/30">•</span>
-                  <span>S2: <strong id="soil2Val" class="text-kisan-dark">--%</strong></span>
-                </div>
-              </div>
-            </div>
-            <div class="text-right">
-              <div id="soilVal" class="text-xl font-extrabold text-kisan-dark tabular-nums">--%</div>
-              <span id="soilStatus" class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full bg-kisan-light text-kisan-dark/70">Waiting</span>
-            </div>
-          </div>
-          <div class="bar-track h-3.5 w-full">
-            <div id="soilBar" class="bar-fill bg-kisan-accent" style="width: 0%;"></div>
-          </div>
-          <div class="flex justify-between text-[10px] font-medium text-kisan-dark/50 px-0.5">
-            <span>0%</span><span>20%</span><span>40%</span><span>75%</span><span>88%</span><span>100%</span>
-          </div>
-        </div>
-
-        <!-- Temperature (0-50°C) -->
-        <div class="p-4 rounded-2xl bg-kisan-soft/60 border border-emerald-100/80 space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="w-8 h-8 rounded-xl bg-white shadow-sm flex items-center justify-center text-kisan-accent">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/>
-                </svg>
-              </span>
-              <div>
-                <div class="text-sm font-bold text-kisan-dark">Temperature</div>
-                <div class="text-[11px] text-kisan-dark/60">Scale: 0°C – 50°C</div>
-              </div>
-            </div>
-            <div class="text-right">
-              <div id="tempVal" class="text-xl font-extrabold text-kisan-dark tabular-nums">--°C</div>
-              <span id="tempStatus" class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full bg-kisan-light text-kisan-dark/70">Waiting</span>
-            </div>
-          </div>
-          <div class="bar-track h-3.5 w-full">
-            <div id="tempBar" class="bar-fill bg-kisan-accent" style="width: 0%;"></div>
-          </div>
-          <div class="flex justify-between text-[10px] font-medium text-kisan-dark/50 px-0.5">
-            <span>0°C</span><span>10°C</span><span>20°C</span><span>30°C</span><span>38°C</span><span>50°C</span>
-          </div>
-        </div>
-
-        <!-- Air Quality (AQI 0-500) -->
-        <div class="p-4 rounded-2xl bg-kisan-soft/60 border border-emerald-100/80 space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="w-8 h-8 rounded-xl bg-white shadow-sm flex items-center justify-center text-kisan-accent">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/>
-                </svg>
-              </span>
-              <div>
-                <div class="text-sm font-bold text-kisan-dark">Air Quality (AQI)</div>
-                <div class="text-[11px] text-kisan-dark/60">Scale: 0 – 500</div>
-              </div>
-            </div>
-            <div class="text-right">
-              <div id="aqiVal" class="text-xl font-extrabold text-kisan-dark tabular-nums">--</div>
-              <span id="aqiStatus" class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full bg-kisan-light text-kisan-dark/70">Waiting</span>
-            </div>
-          </div>
-          <div class="bar-track h-3.5 w-full">
-            <div id="aqiBar" class="bar-fill bg-kisan-accent" style="width: 0%;"></div>
-          </div>
-          <div class="flex justify-between text-[10px] font-medium text-kisan-dark/50 px-0.5">
-            <span>0</span><span>50</span><span>100</span><span>150</span><span>200</span><span>500</span>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 2. Water Pump Status Card -->
-    <section class="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-emerald-100">
-      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <h2 class="text-base sm:text-lg font-bold text-kisan-dark flex items-center gap-2">
-          <svg class="w-5 h-5 text-kisan-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>
-          </svg>
-          Water Pump Status
-        </h2>
-        <span id="pumpStatePill" class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-kisan-light text-kisan-dark/70">
-          <span id="pumpStateDot" class="w-2 h-2 rounded-full bg-gray-400"></span>
-          <span id="pumpStateText">OFF</span>
-        </span>
-      </div>
-
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div class="rounded-2xl bg-kisan-soft p-3.5 border border-emerald-100">
-          <div class="text-[11px] font-semibold uppercase tracking-wider text-kisan-dark/60">Mode</div>
-          <div id="pumpMode" class="mt-1 text-base sm:text-lg font-bold text-kisan-dark">—</div>
-        </div>
-        <div class="rounded-2xl bg-kisan-soft p-3.5 border border-emerald-100">
-          <div class="text-[11px] font-semibold uppercase tracking-wider text-kisan-dark/60">Run Time</div>
-          <div id="pumpTime" class="mt-1 text-base sm:text-lg font-extrabold font-mono text-kisan-dark">00:00</div>
-        </div>
-        <div class="rounded-2xl bg-kisan-soft p-3.5 border border-emerald-100">
-          <div class="text-[11px] font-semibold uppercase tracking-wider text-kisan-dark/60">Water Delivered</div>
-          <div id="pumpLitres" class="mt-1 text-base sm:text-lg font-extrabold text-kisan-dark tabular-nums">0.0 L</div>
-        </div>
-        <div class="rounded-2xl bg-kisan-soft p-3.5 border border-emerald-100 col-span-2 lg:col-span-1">
-          <div class="text-[11px] font-semibold uppercase tracking-wider text-kisan-dark/60">Status Note</div>
-          <div id="pumpNote" class="mt-1 text-sm font-semibold text-kisan-dark leading-snug">Waiting for ESP32 data</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 3. Kisan AI Advice Section -->
-    <section class="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-emerald-100 space-y-4">
-      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <h2 class="text-base sm:text-lg font-bold text-kisan-dark flex items-center gap-2">
-          <svg class="w-5 h-5 text-kisan-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>
-          </svg>
-          Kisan AI Field Advice
-        </h2>
-        <span class="text-xs font-medium text-kisan-dark/60">Voice assistant powered by browser speech</span>
-      </div>
-
-      <!-- Language & Voice Controls -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div>
-          <label for="langSelect" class="block text-xs font-semibold text-kisan-dark/70 mb-1">Language</label>
-          <select id="langSelect" class="w-full rounded-xl border border-emerald-200 bg-kisan-soft/70 px-3 py-2.5 text-sm font-semibold text-kisan-dark focus:outline-none focus:ring-2 focus:ring-kisan-accent">
-            <option value="en">English</option>
-            <option value="hi">Hindi (हिन्दी)</option>
-            <option value="brj">Braj Bhasha (ब्रजभाषा)</option>
-          </select>
-        </div>
-
-        <div>
-          <label for="voiceSelect" class="block text-xs font-semibold text-kisan-dark/70 mb-1">Voice</label>
-          <select id="voiceSelect" class="w-full rounded-xl border border-emerald-200 bg-kisan-soft/70 px-3 py-2.5 text-sm font-semibold text-kisan-dark focus:outline-none focus:ring-2 focus:ring-kisan-accent">
-            <option value="female">Female Voice</option>
-            <option value="male">Male Voice</option>
-          </select>
-        </div>
-
-        <button id="askAiBtn" type="button" class="self-end w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-kisan-primary hover:bg-kisan-accent active:scale-95 transition text-white font-bold text-sm shadow-sm cursor-pointer">
-          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>
-          </svg>
-          Ask Kisan AI
-        </button>
-
-        <button id="stopSpeakBtn" type="button" class="self-end w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-kisan-light hover:bg-emerald-200/70 active:scale-95 transition text-kisan-dark font-bold text-sm cursor-pointer">
-          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect width="12" height="12" x="6" y="6" rx="2"/>
-          </svg>
-          Stop Speaking
-        </button>
-      </div>
-
-      <!-- Advice Output Box -->
-      <div class="rounded-2xl bg-kisan-soft border border-emerald-100 p-4 sm:p-5">
-        <div class="flex items-center justify-between gap-2 mb-2">
-          <span class="text-xs font-bold uppercase tracking-wider text-kisan-accent">Field Recommendation</span>
-          <span id="speakingIndicator" class="hidden inline-flex items-center gap-1.5 text-xs font-semibold text-kisan-primary">
-            <span class="w-2 h-2 rounded-full bg-kisan-accent pulse-dot"></span>
-            Speaking…
-          </span>
-        </div>
-        <p id="aiAdviceText" class="text-sm sm:text-base font-medium text-kisan-dark leading-relaxed">
-          Tap <strong>“Ask Kisan AI”</strong> to hear simple, farmer-friendly advice based on your current soil moisture, temperature, air humidity, and air quality.
-        </p>
-      </div>
-    </section>
-
-    <!-- 4. Collapsible Raw Bluetooth Data Log -->
-    <section class="bg-white rounded-2xl shadow-sm border border-emerald-100 overflow-hidden">
-      <button id="toggleLogBtn" type="button" class="w-full px-4 sm:px-6 py-4 flex items-center justify-between text-left hover:bg-kisan-soft/50 transition cursor-pointer">
-        <div class="flex items-center gap-2">
-          <svg class="w-4 h-4 text-kisan-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>
-          </svg>
-          <span class="text-sm sm:text-base font-bold text-kisan-dark">Raw Bluetooth Data Log</span>
-          <span id="packetCount" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-kisan-light text-kisan-primary">0 packets</span>
-        </div>
-        <svg id="logChevron" class="w-5 h-5 text-kisan-dark/60 transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="6 9 12 15 18 9"/>
-        </svg>
-      </button>
-
-      <div id="logPanel" class="hidden border-t border-emerald-100">
-        <div class="flex items-center justify-between px-4 py-2 bg-[#0b2419] text-emerald-200/80 text-xs border-b border-emerald-900">
-          <span>NUS TX: 6e400003-b5a3-f393-e0a9-e50e24dcca9e (18-byte chunks reassembled on \n)</span>
-          <button id="clearLogBtn" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-900/70 hover:bg-emerald-800 text-emerald-100 font-semibold cursor-pointer">Clear</button>
-        </div>
-        <pre id="rawLog" class="log-scroll bg-[#081b13] text-emerald-100 font-mono text-xs p-4 h-52 overflow-y-auto whitespace-pre-wrap break-all leading-relaxed">No packets received yet.</pre>
-      </div>
-    </section>
-
-    <!-- 5. Helpful Browser & HTTPS Note -->
-    <footer class="rounded-2xl bg-kisan-light/70 border border-emerald-200/80 p-4 text-xs sm:text-sm text-kisan-dark/85 flex items-start gap-3">
-      <svg class="w-5 h-5 text-kisan-primary shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="16" y2="12"/><line x1="12" x2="12.01" y1="8" y2="8"/>
-      </svg>
-      <div>
-        <strong class="text-kisan-dark">Web Bluetooth Requirement:</strong>
-        To connect directly to your <strong>KisanOS-ESP32</strong> board, open this page over <strong>HTTPS</strong> (or <strong>localhost</strong>) in a Chromium-based browser (<strong>Chrome, Edge, Brave, or Opera</strong>) on Android or Desktop. No ESP32 nearby? Tap <strong>“Simulate Data”</strong> above to test the live dashboard and Kisan AI voice advice.
-      </div>
-    </footer>
-  </main>
-
-  <script>
-    // =========================================================================
-    // KisanOS v3.3 — Web Bluetooth Dashboard Logic
-    // =========================================================================
-    const NUS_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
-    const NUS_TX_CHAR_UUID = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
-
-    const COLORS = {
-      green: '#157d4c',
-      amber: '#d68910',
-      red: '#c63e34',
-      lightBg: '#e3eee4',
-      darkText: '#0b3b2b'
-    };
-
-    // Global State
-    let bleDevice = null;
-    let bleCharacteristic = null;
-    let rxBuffer = '';
-    const textDecoder = new TextDecoder('utf-8');
-    let packetCounter = 0;
-    let logLines = [];
-    let simInterval = null;
-    let simSeconds = 0;
-    let simLitres = 0;
-
-    // Latest normalized sensor readings
-    const state = {
-      soil: null,
-      soil1: null,
-      soil2: null,
-      temp: null,
-      hum: null,
-      aqi: null,
-      pumpRunning: false,
-      aiWatering: false,
-      pumpSeconds: 0,
-      pumpLitres: 0,
-      ip: '',
-      bleDataOn: false,
-      pumpNote: 'Waiting for ESP32 data',
-      hasData: false
-    };
-
-    // DOM References
-    const el = {
-      statusBadge: document.getElementById('statusBadge'),
-      statusDot: document.getElementById('statusDot'),
-      statusText: document.getElementById('statusText'),
-      connectBtn: document.getElementById('connectBtn'),
-      connectBtnText: document.getElementById('connectBtnText'),
-      ipChip: document.getElementById('ipChip'),
-      boardIp: document.getElementById('boardIp'),
-      lastUpdated: document.getElementById('lastUpdated'),
-      bleFlagBadge: document.getElementById('bleFlagBadge'),
-      streamDot: document.getElementById('streamDot'),
-      simToggleBtn: document.getElementById('simToggleBtn'),
-      simToggleText: document.getElementById('simToggleText'),
-      // Sensors
-      humVal: document.getElementById('humVal'),
-      humStatus: document.getElementById('humStatus'),
-      humBar: document.getElementById('humBar'),
-      soilVal: document.getElementById('soilVal'),
-      soil1Val: document.getElementById('soil1Val'),
-      soil2Val: document.getElementById('soil2Val'),
-      soilStatus: document.getElementById('soilStatus'),
-      soilBar: document.getElementById('soilBar'),
-      tempVal: document.getElementById('tempVal'),
-      tempStatus: document.getElementById('tempStatus'),
-      tempBar: document.getElementById('tempBar'),
-      aqiVal: document.getElementById('aqiVal'),
-      aqiStatus: document.getElementById('aqiStatus'),
-      aqiBar: document.getElementById('aqiBar'),
-      // Pump
-      pumpStatePill: document.getElementById('pumpStatePill'),
-      pumpStateDot: document.getElementById('pumpStateDot'),
-      pumpStateText: document.getElementById('pumpStateText'),
-      pumpMode: document.getElementById('pumpMode'),
-      pumpTime: document.getElementById('pumpTime'),
-      pumpLitres: document.getElementById('pumpLitres'),
-      pumpNote: document.getElementById('pumpNote'),
-      // AI
-      langSelect: document.getElementById('langSelect'),
-      voiceSelect: document.getElementById('voiceSelect'),
-      askAiBtn: document.getElementById('askAiBtn'),
-      stopSpeakBtn: document.getElementById('stopSpeakBtn'),
-      aiAdviceText: document.getElementById('aiAdviceText'),
-      speakingIndicator: document.getElementById('speakingIndicator'),
-      // Log
-      toggleLogBtn: document.getElementById('toggleLogBtn'),
-      logPanel: document.getElementById('logPanel'),
-      logChevron: document.getElementById('logChevron'),
-      rawLog: document.getElementById('rawLog'),
-      packetCount: document.getElementById('packetCount'),
-      clearLogBtn: document.getElementById('clearLogBtn'),
-      toast: document.getElementById('toast')
-    };
-
-    // =========================================================================
-    // Helpers
-    // =========================================================================
-    let toastTimer = null;
-    function showToast(msg) {
-      el.toast.textContent = msg;
-      el.toast.classList.remove('hidden');
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => {
-        el.toast.classList.add('hidden');
-      }, 2800);
     }
 
-    function clamp(num, min, max) {
-      return Math.min(Math.max(num, min), max);
-    }
-
-    function formatTime(totalSeconds) {
-      const s = Math.max(0, Math.floor(Number(totalSeconds) || 0));
-      const mm = String(Math.floor(s / 60)).padStart(2, '0');
-      const ss = String(s % 60).padStart(2, '0');
-      return `${mm}:${ss}`;
-    }
-
-    function pickDefined(...vals) {
-      for (const v of vals) {
-        if (v !== undefined && v !== null && v !== '') return v;
-      }
-      return undefined;
-    }
-
-    function toBool(v) {
-      if (typeof v === 'boolean') return v;
-      if (typeof v === 'number') return v !== 0;
-      if (typeof v === 'string') {
-        const s = v.trim().toLowerCase();
-        return s === 'true' || s === '1' || s === 'on' || s === 'yes';
-      }
-      return false;
-    }
-
-    function setConnectionUI(status) {
-      // status: 'disconnected' | 'connecting' | 'connected'
-      if (status === 'connected') {
-        el.statusText.textContent = 'Connected';
-        el.statusDot.className = 'w-2 h-2 rounded-full bg-emerald-300 pulse-dot';
-        el.statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-400/20 border border-emerald-200/50 text-white whitespace-nowrap';
-        el.connectBtnText.textContent = 'Disconnect';
-        el.connectBtn.classList.remove('bg-white', 'text-kisan-primary');
-        el.connectBtn.classList.add('bg-red-50', 'text-red-700');
-      } else if (status === 'connecting') {
-        el.statusText.textContent = 'Connecting…';
-        el.statusDot.className = 'w-2 h-2 rounded-full bg-amber-300 pulse-dot';
-        el.statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-400/20 border border-amber-200/50 text-white whitespace-nowrap';
-        el.connectBtnText.textContent = 'Connecting…';
-      } else {
-        el.statusText.textContent = 'Disconnected';
-        el.statusDot.className = 'w-2 h-2 rounded-full bg-red-300';
-        el.statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/15 border border-white/20 text-white whitespace-nowrap';
-        el.connectBtnText.textContent = 'Connect Bluetooth';
-        el.connectBtn.classList.remove('bg-red-50', 'text-red-700');
-        el.connectBtn.classList.add('bg-white', 'text-kisan-primary');
-      }
-    }
-
-    function appendLog(line, prefix = 'RX') {
-      packetCounter += 1;
-      el.packetCount.textContent = `${packetCounter} packet${packetCounter === 1 ? '' : 's'}`;
-      const ts = new Date().toLocaleTimeString([], { hour12: false });
-      logLines.unshift(`[${ts}] [${prefix}] ${line}`);
-      if (logLines.length > 80) logLines.pop();
-      el.rawLog.textContent = logLines.join('\n');
-    }
-
-    function setBadgeStyle(element, label, colorHex) {
-      element.textContent = label;
-      element.style.color = colorHex;
-      if (colorHex === COLORS.green) {
-        element.style.backgroundColor = '#e3eee4';
-      } else if (colorHex === COLORS.amber) {
-        element.style.backgroundColor = '#fdf2df';
-      } else {
-        element.style.backgroundColor = '#fbeaea';
-      }
-    }
-
-    // =========================================================================
-    // Sensor Status Rules & UI Renderer
-    // =========================================================================
-    function getHumidityMeta(hum) {
-      if (hum < 30) return { label: 'Dry air', color: COLORS.amber };
-      if (hum > 85) return { label: 'Too humid', color: COLORS.amber };
-      if (hum > 70) return { label: 'Humid', color: COLORS.green };
-      return { label: 'Good', color: COLORS.green };
-    }
-
-    function getSoilMeta(soil) {
-      if (soil < 20) return { label: 'Very dry', color: COLORS.red };
-      if (soil < 40) return { label: 'Getting dry', color: COLORS.amber };
-      if (soil <= 75) return { label: 'Good', color: COLORS.green };
-      if (soil <= 88) return { label: 'Too wet', color: COLORS.amber };
-      return { label: 'Too wet', color: COLORS.red };
-    }
-
-    function getTempMeta(temp) {
-      if (temp < 10) return { label: 'Too cold', color: COLORS.amber };
-      if (temp <= 30) return { label: 'Good', color: COLORS.green };
-      if (temp <= 38) return { label: 'Hot', color: COLORS.amber };
-      return { label: 'Very hot', color: COLORS.red };
-    }
-
-    function getAqiMeta(aqi) {
-      if (aqi <= 50) return { label: 'Clean', color: COLORS.green };
-      if (aqi <= 100) return { label: 'Okay', color: COLORS.green };
-      if (aqi <= 150) return { label: 'A little dirty', color: COLORS.amber };
-      if (aqi <= 200) return { label: 'Bad', color: COLORS.red };
-      return { label: 'Very bad', color: COLORS.red };
-    }
-
-    function renderDashboard() {
-      // Humidity
-      if (state.hum !== null && !Number.isNaN(state.hum)) {
-        const meta = getHumidityMeta(state.hum);
-        el.humVal.textContent = `${Math.round(state.hum)}%`;
-        el.humBar.style.width = `${clamp(state.hum, 0, 100)}%`;
-        el.humBar.style.backgroundColor = meta.color;
-        setBadgeStyle(el.humStatus, meta.label, meta.color);
+    async function toggleBtSerial() {
+      const btn = document.getElementById('btnBtConnect');
+      if (btPort) {
+        btKeepReading = false;
+        try { if (btReader) await btReader.cancel(); } catch (_) {}
+        try { await btPort.close(); } catch (_) {}
+        btPort = null;
+        btn.textContent = 'Connect BT Serial Port';
+        appendLog('BT', 'Disconnected browser serial port.');
+        return;
       }
 
-      // Soil Moisture
-      if (state.soil !== null && !Number.isNaN(state.soil)) {
-        const meta = getSoilMeta(state.soil);
-        el.soilVal.textContent = `${Math.round(state.soil)}%`;
-        el.soilBar.style.width = `${clamp(state.soil, 0, 100)}%`;
-        el.soilBar.style.backgroundColor = meta.color;
-        setBadgeStyle(el.soilStatus, meta.label, meta.color);
-      }
-      el.soil1Val.textContent = (state.soil1 !== null && !Number.isNaN(state.soil1)) ? `${Math.round(state.soil1)}%` : '--%';
-      el.soil2Val.textContent = (state.soil2 !== null && !Number.isNaN(state.soil2)) ? `${Math.round(state.soil2)}%` : '--%';
-
-      // Temperature (0-50°C)
-      if (state.temp !== null && !Number.isNaN(state.temp)) {
-        const meta = getTempMeta(state.temp);
-        el.tempVal.textContent = `${Number(state.temp).toFixed(1)}°C`;
-        el.tempBar.style.width = `${clamp((state.temp / 50) * 100, 0, 100)}%`;
-        el.tempBar.style.backgroundColor = meta.color;
-        setBadgeStyle(el.tempStatus, meta.label, meta.color);
-      }
-
-      // Air Quality (AQI 0-500)
-      if (state.aqi !== null && !Number.isNaN(state.aqi)) {
-        const meta = getAqiMeta(state.aqi);
-        el.aqiVal.textContent = `${Math.round(state.aqi)}`;
-        el.aqiBar.style.width = `${clamp((state.aqi / 500) * 100, 0, 100)}%`;
-        el.aqiBar.style.backgroundColor = meta.color;
-        setBadgeStyle(el.aqiStatus, meta.label, meta.color);
-      }
-
-      // Board IP
-      if (state.ip) {
-        el.boardIp.textContent = state.ip;
-      }
-
-      // BLE Data Flag
-      if (state.bleDataOn) {
-        el.bleFlagBadge.classList.remove('hidden');
-        el.bleFlagBadge.textContent = 'BLE Data ON';
-      }
-
-      // Pump Card
-      if (state.pumpRunning) {
-        el.pumpStateText.textContent = 'ON';
-        el.pumpStateDot.className = 'w-2 h-2 rounded-full bg-emerald-500 pulse-dot';
-        el.pumpStatePill.className = 'inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-emerald-100 text-kisan-primary border border-emerald-200';
-      } else {
-        el.pumpStateText.textContent = 'OFF';
-        el.pumpStateDot.className = 'w-2 h-2 rounded-full bg-gray-400';
-        el.pumpStatePill.className = 'inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-kisan-light text-kisan-dark/70';
-      }
-
-      el.pumpMode.textContent = state.aiWatering ? 'AI Auto' : 'Farmer Control';
-      el.pumpTime.textContent = formatTime(state.pumpSeconds);
-      el.pumpLitres.textContent = `${Number(state.pumpLitres || 0).toFixed(1)} L`;
-      el.pumpNote.textContent = state.pumpNote || (state.pumpRunning ? 'Watering field' : 'Pump standby');
-
-      // Timestamp
-      el.lastUpdated.textContent = new Date().toLocaleTimeString();
-      el.streamDot.className = 'inline-block w-2 h-2 rounded-full bg-kisan-accent pulse-dot';
-    }
-
-    // =========================================================================
-    // Flexible JSON Payload Parser
-    // =========================================================================
-    function applyPayload(data) {
-      if (!data || typeof data !== 'object') return;
-
-      const s1Raw = pickDefined(data.soil1, data.s1);
-      const s2Raw = pickDefined(data.soil2, data.s2);
-      const soilRaw = pickDefined(data.soil, data.soilMoisture, data.moisture);
-
-      if (s1Raw !== undefined) state.soil1 = Number(s1Raw);
-      if (s2Raw !== undefined) state.soil2 = Number(s2Raw);
-
-      if (soilRaw !== undefined) {
-        state.soil = Number(soilRaw);
-      } else if (state.soil1 !== null && state.soil2 !== null) {
-        state.soil = (state.soil1 + state.soil2) / 2;
-      } else if (state.soil1 !== null) {
-        state.soil = state.soil1;
-      } else if (state.soil2 !== null) {
-        state.soil = state.soil2;
-      }
-
-      const tempRaw = pickDefined(data.temp, data.temperature, data.t);
-      if (tempRaw !== undefined) state.temp = Number(tempRaw);
-
-      const humRaw = pickDefined(data.hum, data.humidity, data.h);
-      if (humRaw !== undefined) state.hum = Number(humRaw);
-
-      const aqiRaw = pickDefined(data.aqi, data.airQuality, data.gas);
-      if (aqiRaw !== undefined) state.aqi = Number(aqiRaw);
-
-      const pumpRaw = pickDefined(data.pumpRunning, data.pump, data.pumpOn);
-      if (pumpRaw !== undefined) state.pumpRunning = toBool(pumpRaw);
-
-      const aiRaw = pickDefined(data.aiWatering, data.aiMode, data.auto);
-      if (aiRaw !== undefined) state.aiWatering = toBool(aiRaw);
-
-      const secRaw = pickDefined(data.pumpSeconds, data.seconds, data.runTime, data.sec);
-      if (secRaw !== undefined) state.pumpSeconds = Number(secRaw);
-
-      const litRaw = pickDefined(data.pumpLitres, data.litres, data.liters, data.water);
-      if (litRaw !== undefined) state.pumpLitres = Number(litRaw);
-
-      const ipRaw = pickDefined(data.ip, data.boardIp, data.ipAddress);
-      if (ipRaw !== undefined) state.ip = String(ipRaw);
-
-      const bleRaw = pickDefined(data.bleDataOn, data.ble);
-      if (bleRaw !== undefined) state.bleDataOn = toBool(bleRaw);
-
-      const noteRaw = pickDefined(data.pumpNote, data.note, data.statusNote, data.msg);
-      if (noteRaw !== undefined) state.pumpNote = String(noteRaw);
-
-      state.hasData = true;
-      renderDashboard();
-    }
-
-    // Reassemble 18-byte UTF-8 chunks into newline-delimited JSON lines
-    function handleIncomingChunk(event) {
-      const value = event.target.value;
-      if (!value) return;
-      const chunk = textDecoder.decode(value, { stream: true });
-      rxBuffer += chunk;
-
-      let newlineIndex;
-      while ((newlineIndex = rxBuffer.indexOf('\n')) !== -1) {
-        const line = rxBuffer.slice(0, newlineIndex).trim();
-        rxBuffer = rxBuffer.slice(newlineIndex + 1);
-        if (!line) continue;
-
-        appendLog(line, 'BLE');
-        try {
-          const parsed = JSON.parse(line);
-          applyPayload(parsed);
-        } catch (err) {
-          appendLog(`JSON parse skipped: ${err.message}`, 'WARN');
-        }
-      }
-
-      // Guard against runaway buffer if device stops sending newlines
-      if (rxBuffer.length > 4096) {
-        rxBuffer = '';
-      }
-    }
-
-    // =========================================================================
-    // Web Bluetooth Connection Flow
-    // =========================================================================
-    async function connectBluetooth() {
-      if (!navigator.bluetooth) {
-        showToast('Web Bluetooth is not supported in this browser. Use Chrome/Edge/Brave/Opera over HTTPS.');
+      if (!('serial' in navigator)) {
+        appendLog('BT', 'Web Serial not available in this browser. Use Chrome/Edge desktop or Wi-Fi HTTP.');
         return;
       }
 
       try {
-        setConnectionUI('connecting');
-        bleDevice = await navigator.bluetooth.requestDevice({
-          filters: [
-            { namePrefix: 'KisanOS' },
-            { name: 'KisanOS-ESP32' }
-          ],
-          optionalServices: [NUS_SERVICE_UUID]
-        });
-
-        bleDevice.addEventListener('gattserverdisconnected', onDisconnected);
-        const server = await bleDevice.gatt.connect();
-        const service = await server.getPrimaryService(NUS_SERVICE_UUID);
-        bleCharacteristic = await service.getCharacteristic(NUS_TX_CHAR_UUID);
-
-        await bleCharacteristic.startNotifications();
-        bleCharacteristic.addEventListener('characteristicvaluechanged', handleIncomingChunk);
-
-        // Turn off simulation if running
-        if (simInterval) toggleSimulation();
-
-        setConnectionUI('connected');
-        showToast(`Connected to ${bleDevice.name || 'KisanOS-ESP32'}`);
-        appendLog(`Connected to ${bleDevice.name || 'KisanOS-ESP32'}`, 'SYS');
+        const port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 115200 });
+        btPort = port;
+        btKeepReading = true;
+        btn.textContent = 'Disconnect BT Serial';
+        appendLog('BT', 'Connected to serial port.');
+        readBtLoop();
+        await writeBtLine('STATUS');
       } catch (err) {
-        setConnectionUI('disconnected');
-        if (err.name !== 'NotFoundError') {
-          showToast(`Bluetooth error: ${err.message}`);
-          appendLog(`Connection error: ${err.message}`, 'ERR');
+        appendLog('BT-ERR', err.message || String(err));
+      }
+    }
+
+    async function sendPump(state) {
+      const mode = document.getElementById('modeSel').value;
+      const cmd = (state === 'on') ? 'PUMP ON' : 'PUMP OFF';
+      if (mode === 'demo') {
+        demoPump = (state === 'on');
+        applyState(buildDemoState(), 'Simulated');
+        appendLog('SIM-TX', cmd);
+        return;
+      }
+      if ((mode === 'bt' || mode === 'auto') && btPort) {
+        await writeBtLine(cmd);
+        return;
+      }
+      try {
+        const res = await fetch(`${getBaseUrl()}/api/pump?state=${encodeURIComponent(state)}`, { method: 'POST' });
+        if (res.ok) {
+          const d = await res.json();
+          applyState(d, 'Wi-Fi HTTP');
+          appendLog('WIFI-TX', cmd);
+        }
+      } catch (err) {
+        appendLog('WIFI-ERR', err.message || String(err));
+      }
+    }
+
+    async function sendCommand(cmd) {
+      const mode = document.getElementById('modeSel').value;
+      if (mode === 'demo') {
+        if (cmd === 'PUMP ON' || cmd === 'PUMP OFF') demoPump = (cmd === 'PUMP ON');
+        if (cmd === 'AUTO ON' || cmd === 'AUTO OFF') demoAuto = (cmd === 'AUTO ON');
+        applyState(buildDemoState(), 'Simulated');
+        appendLog('SIM-TX', cmd);
+        return;
+      }
+      if ((mode === 'bt' || mode === 'auto') && btPort) {
+        await writeBtLine(cmd);
+        return;
+      }
+      if (cmd === 'PUMP ON' || cmd === 'PUMP OFF') {
+        await sendPump(cmd === 'PUMP ON' ? 'on' : 'off');
+      } else if (cmd === 'STATUS') {
+        await pollWifiState(true);
+      } else {
+        appendLog('INFO', `Send "${cmd}" over BT Serial or serial terminal.`);
+        await pollWifiState(false);
+      }
+    }
+
+    function sendCustomCmd() {
+      const inp = document.getElementById('rawCmd');
+      const val = inp.value.trim();
+      if (!val) return;
+      sendCommand(val);
+      inp.value = '';
+    }
+
+    async function requestAdvice() {
+      const lang = document.getElementById('langSel').value;
+      const mode = document.getElementById('modeSel').value;
+      if (mode === 'demo') {
+        const samples = {
+          '0': 'Simulated advisory: Soil moisture is steady and pump safety guard is active.',
+          '1': 'सिमुलेटेड सलाह: मिट्टी की नमी सामान्य है और पंप सुरक्षा जांच सक्रिय है।',
+          '2': 'सिमुलेटेड सलाह: मट्टी को हाल ठीक है और पंप देखभाल चालू है।'
+        };
+        const txt = samples[lang] || samples['0'];
+        document.getElementById('adviceText').textContent = txt;
+        appendLog('SIM-ADVICE', txt);
+        return;
+      }
+      if ((mode === 'bt' || mode === 'auto') && btPort) {
+        const code = lang === '1' ? 'LANG HI' : (lang === '2' ? 'LANG BR' : 'LANG EN');
+        await writeBtLine(code);
+        await writeBtLine('ADVICE');
+        return;
+      }
+      try {
+        const res = await fetch(`${getBaseUrl()}/api/advice?lang=${encodeURIComponent(lang)}`, { cache: 'no-store' });
+        if (res.ok) {
+          const txt = await res.text();
+          document.getElementById('adviceText').textContent = txt;
+          appendLog('WIFI-ADVICE', txt);
+        }
+      } catch (err) {
+        appendLog('WIFI-ERR', err.message || String(err));
+      }
+    }
+
+    async function pollWifiState(logPacket) {
+      const mode = document.getElementById('modeSel').value;
+      if (mode === 'demo') {
+        applyState(buildDemoState(), 'Simulated');
+        return;
+      }
+      if (mode === 'bt') return;
+      if (mode === 'auto' && btPort) return;
+
+      try {
+        const res = await fetch(`${getBaseUrl()}/api/state`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const d = await res.json();
+        applyState(d, 'Wi-Fi HTTP');
+        if (logPacket) appendLog('WIFI-RX', JSON.stringify(d));
+      } catch (_) {
+        if (lastJsonSource === 'none') {
+          document.getElementById('statusLine').textContent =
+            'No live HTTP response yet. Check ESP32 URL, switch to Simulated Preview, or connect BT Serial.';
         }
       }
     }
 
-    function disconnectBluetooth() {
-      if (bleDevice && bleDevice.gatt.connected) {
-        bleDevice.gatt.disconnect();
-      } else {
-        onDisconnected();
-      }
+    function onModeChange() {
+      const mode = document.getElementById('modeSel').value;
+      appendLog('UI', 'Mode set to: ' + mode.toUpperCase());
+      pollWifiState(true);
+      requestAdvice();
     }
 
-    function onDisconnected() {
-      bleCharacteristic = null;
-      rxBuffer = '';
-      setConnectionUI('disconnected');
-      showToast('Bluetooth disconnected');
-      appendLog('Device disconnected', 'SYS');
-    }
-
-    el.connectBtn.addEventListener('click', () => {
-      if (bleDevice && bleDevice.gatt.connected) {
-        disconnectBluetooth();
-      } else {
-        connectBluetooth();
-      }
-    });
-
-    // Tap Board IP to Copy (using document.execCommand for iFrame compatibility)
-    el.ipChip.addEventListener('click', () => {
-      const ipText = state.ip;
-      if (!ipText) {
-        showToast('No Board IP received yet');
-        return;
-      }
-      const tempInput = document.createElement('textarea');
-      tempInput.value = ipText;
-      tempInput.style.position = 'fixed';
-      tempInput.style.opacity = '0';
-      document.body.appendChild(tempInput);
-      tempInput.select();
-      try {
-        document.execCommand('copy');
-        showToast(`Copied IP: ${ipText}`);
-      } catch (e) {
-        showToast(`Board IP: ${ipText}`);
-      }
-      document.body.removeChild(tempInput);
-    });
-
-    // =========================================================================
-    // Kisan AI Advice Generator (English, Hindi, Braj Bhasha) + Speech
-    // =========================================================================
-    function buildAdvice(lang) {
-      if (!state.hasData) {
-        if (lang === 'hi') return 'अभी खेत का डेटा नहीं आया है। कृपया KisanOS से ब्लूटूथ जोड़ें या सिम्युलेट डेटा चलाएं।';
-        if (lang === 'brj') return 'अभै खेत को डेटा नायँ आयो है। कृपा करिके KisanOS सौं ब्लूटूथ जोरो या सिम्युलेट डेटा चलाओ।';
-        return 'No field data received yet. Please connect to KisanOS over Bluetooth or tap Simulate Data.';
-      }
-
-      const soil = state.soil ?? 50;
-      const temp = state.temp ?? 25;
-      const hum = state.hum ?? 50;
-      const aqi = state.aqi ?? 50;
-      const parts = [];
-
-      if (lang === 'en') {
-        // Soil
-        if (soil < 20) parts.push(`Your soil is very dry at ${Math.round(soil)}%. Turn on the water pump right away.`);
-        else if (soil < 40) parts.push(`Soil moisture is getting dry at ${Math.round(soil)}%. Plan light watering soon.`);
-        else if (soil <= 75) parts.push(`Soil moisture is good at ${Math.round(soil)}%. No watering needed right now.`);
-        else parts.push(`Soil is too wet at ${Math.round(soil)}%. Keep the pump off and check drainage.`);
-
-        // Temperature
-        if (temp < 10) parts.push(`Temperature is too cold at ${temp.toFixed(1)} degrees. Protect young crops from frost.`);
-        else if (temp <= 30) parts.push(`Temperature is comfortable at ${temp.toFixed(1)} degrees.`);
-        else if (temp <= 38) parts.push(`It is hot at ${temp.toFixed(1)} degrees. Avoid watering during harsh midday sun.`);
-        else parts.push(`It is very hot at ${temp.toFixed(1)} degrees. Water early morning or evening to reduce heat stress.`);
-
-        // Humidity
-        if (hum < 30) parts.push(`Air is dry at ${Math.round(hum)}% humidity.`);
-        else if (hum > 85) parts.push(`Air is too humid at ${Math.round(hum)}%. Watch leaves closely for fungal spots.`);
-        else if (hum > 70) parts.push(`Air is slightly humid at ${Math.round(hum)}%.`);
-        else parts.push(`Air humidity is good at ${Math.round(hum)}%.`);
-
-        // AQI
-        if (aqi <= 50) parts.push(`Air quality is clean with AQI ${Math.round(aqi)}.`);
-        else if (aqi <= 100) parts.push(`Air quality is okay with AQI ${Math.round(aqi)}.`);
-        else if (aqi <= 150) parts.push(`Air is a little dirty at AQI ${Math.round(aqi)}.`);
-        else parts.push(`Air quality is bad at AQI ${Math.round(aqi)}. Limit long outdoor work if possible.`);
-      } else if (lang === 'hi') {
-        // Soil
-        if (soil < 20) parts.push(`मिट्टी बहुत सूखी है, नमी ${Math.round(soil)} प्रतिशत है। तुरंत पंप चालू करें।`);
-        else if (soil < 40) parts.push(`मिट्टी सूखने लगी है, नमी ${Math.round(soil)} प्रतिशत है। जल्द हल्की सिंचाई करें।`);
-        else if (soil <= 75) parts.push(`मिट्टी की नमी अच्छी है, ${Math.round(soil)} प्रतिशत। अभी पानी देने की ज़रूरत नहीं है।`);
-        else parts.push(`मिट्टी बहुत गीली है, नमी ${Math.round(soil)} प्रतिशत है। पंप बंद रखें और जल निकासी देखें।`);
-
-        // Temperature
-        if (temp < 10) parts.push(`तापमान बहुत ठंडा है, ${temp.toFixed(1)} डिग्री। छोटी फसलों को पाले से बचाएं।`);
-        else if (temp <= 30) parts.push(`तापमान अच्छा है, ${temp.toFixed(1)} डिग्री।`);
-        else if (temp <= 38) parts.push(`मौसम गर्म है, ${temp.toFixed(1)} डिग्री। तेज धूप में सिंचाई से बचें।`);
-        else parts.push(`बहुत ज्यादा गर्मी है, ${temp.toFixed(1)} डिग्री। सुबह या शाम को ही पानी दें।`);
-
-        // Humidity
-        if (hum < 30) parts.push(`हवा में नमी कम है, ${Math.round(hum)} प्रतिशत।`);
-        else if (hum > 85) parts.push(`हवा में बहुत ज्यादा नमी है, ${Math.round(hum)} प्रतिशत। पत्तियों पर फफूंद का ध्यान रखें।`);
-        else if (hum > 70) parts.push(`हवा थोड़ी नम है, ${Math.round(hum)} प्रतिशत।`);
-        else parts.push(`हवा की नमी ठीक है, ${Math.round(hum)} प्रतिशत।`);
-
-        // AQI
-        if (aqi <= 50) parts.push(`हवा साफ है, एक्यूआई ${Math.round(aqi)}।`);
-        else if (aqi <= 100) parts.push(`हवा ठीक है, एक्यूआई ${Math.round(aqi)}।`);
-        else if (aqi <= 150) parts.push(`हवा थोड़ी खराब है, एक्यूआई ${Math.round(aqi)}।`);
-        else parts.push(`हवा खराब है, एक्यूआई ${Math.round(aqi)}। खेत में लंबे समय तक काम करते समय सावधानी रखें।`);
-      } else {
-        // Braj Bhasha
-        if (soil < 20) parts.push(`खेत की माटी बहुत सूखी है, नमी बस ${Math.round(soil)} प्रतिशत है। झटपट पंप चलाइ देवो।`);
-        else if (soil < 40) parts.push(`माटी सूखन लगी है, नमी ${Math.round(soil)} प्रतिशत है। जल्दी हल्को पानी देवो।`);
-        else if (soil <= 75) parts.push(`माटी में नमी बढ़िया है, ${Math.round(soil)} प्रतिशत। अभै पानी की जरूरत नायँ है।`);
-        else parts.push(`माटी बहुत गीली है, नमी ${Math.round(soil)} प्रतिशत है। पंप बंद राखौ और पानी निकलन की देखौ।`);
-
-        if (temp < 10) parts.push(`जाड़ो बहुत है, तापमान ${temp.toFixed(1)} डिग्री है। नन्हीं फसल को पाले सौं बचाओ।`);
-        else if (temp <= 30) parts.push(`तापमान चोखो है, ${temp.toFixed(1)} डिग्री।`);
-        else if (temp <= 38) parts.push(`धूप तेज और गरमी है, ${temp.toFixed(1)} डिग्री। दुपहरी में पानी नायँ देवो।`);
-        else parts.push(`बहुत भारी गरमी है, तापमान ${temp.toFixed(1)} डिग्री। सबेरे या सांझ कूँ ही पानी देवो।`);
-
-        if (hum < 30) parts.push(`बयार रूखी है, नमी ${Math.round(hum)} प्रतिशत है।`);
-        else if (hum > 85) parts.push(`बयार में नमी बहुत ज्यादा है, ${Math.round(hum)} प्रतिशत। पत्तों पै फफूंद देखत रहियो।`);
-        else if (hum > 70) parts.push(`बयार थोड़ी नम है, ${Math.round(hum)} प्रतिशत।`);
-        else parts.push(`बयार की नमी ठीक-ठाक है, ${Math.round(hum)} प्रतिशत।`);
-
-        if (aqi <= 50) parts.push(`हवा एकदम साफ है, एक्यूआई ${Math.round(aqi)}।`);
-        else if (aqi <= 100) parts.push(`हवा ठीक है, एक्यूआई ${Math.round(aqi)}।`);
-        else if (aqi <= 150) parts.push(`हवा थोड़ी गंदी है, एक्यूआई ${Math.round(aqi)}।`);
-        else parts.push(`हवा खराब है, एक्यूआई ${Math.round(aqi)}। खेत में ज्यादा देर काम करत टेम ध्यान राखियो।`);
-      }
-
-      return parts.join(' ');
-    }
-
-    function speakText(text, lang, gender) {
-      if (!('speechSynthesis' in window)) {
-        showToast('Speech synthesis is not supported in this browser.');
-        return;
-      }
-
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      const targetLang = lang === 'en' ? 'en-IN' : 'hi-IN';
-      utter.lang = targetLang;
-      utter.rate = lang === 'en' ? 0.96 : 0.92;
-      utter.pitch = gender === 'female' ? 1.1 : 0.85;
-
-      const voices = window.speechSynthesis.getVoices();
-      const langPrefix = lang === 'en' ? 'en' : 'hi';
-      const matchingVoices = voices.filter(v => v.lang.toLowerCase().startsWith(langPrefix));
-      if (matchingVoices.length > 0) {
-        const femaleHints = ['female', 'heera', 'swara', 'kalpana', 'aditi', 'priya', 'neerja', 'google हिन्दी'];
-        const maleHints = ['male', 'ravi', 'madhur', 'hemant', 'prabhat', 'rishi'];
-        const hints = gender === 'female' ? femaleHints : maleHints;
-        const picked = matchingVoices.find(v => hints.some(h => v.name.toLowerCase().includes(h)));
-        utter.voice = picked || matchingVoices[0];
-      }
-
-      utter.onstart = () => el.speakingIndicator.classList.remove('hidden');
-      utter.onend = () => el.speakingIndicator.classList.add('hidden');
-      utter.onerror = () => el.speakingIndicator.classList.add('hidden');
-
-      window.speechSynthesis.speak(utter);
-    }
-
-    el.askAiBtn.addEventListener('click', () => {
-      const lang = el.langSelect.value;
-      const gender = el.voiceSelect.value;
-      const advice = buildAdvice(lang);
-      el.aiAdviceText.textContent = advice;
-      speakText(advice, lang, gender);
-    });
-
-    el.stopSpeakBtn.addEventListener('click', () => {
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-      el.speakingIndicator.classList.add('hidden');
-    });
-
-    // =========================================================================
-    // Collapsible Raw Log Toggle
-    // =========================================================================
-    el.toggleLogBtn.addEventListener('click', () => {
-      const isHidden = el.logPanel.classList.contains('hidden');
-      el.logPanel.classList.toggle('hidden');
-      el.logChevron.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
-    });
-
-    el.clearLogBtn.addEventListener('click', () => {
-      logLines = [];
-      packetCounter = 0;
-      el.packetCount.textContent = '0 packets';
-      el.rawLog.textContent = 'Log cleared.';
-    });
-
-    // =========================================================================
-    // Simulate Data Toggle (for testing without ESP32)
-    // =========================================================================
-    function generateSimulatedPacket() {
-      const s1 = Math.round(32 + Math.random() * 28);
-      const s2 = Math.round(34 + Math.random() * 26);
-      const avg = Math.round((s1 + s2) / 2);
-      const temp = Number((26 + Math.random() * 8).toFixed(1));
-      const hum = Math.round(48 + Math.random() * 28);
-      const aqi = Math.round(45 + Math.random() * 95);
-      const pumpOn = avg < 42;
-      if (pumpOn) {
-        simSeconds += 2;
-        simLitres += 0.4;
-      }
-
-      const packet = {
-        soil1: s1,
-        soil2: s2,
-        soil: avg,
-        temp,
-        hum,
-        aqi,
-        pumpRunning: pumpOn,
-        aiWatering: true,
-        pumpSeconds: simSeconds,
-        pumpLitres: Number(simLitres.toFixed(1)),
-        ip: '192.168.1.105',
-        bleDataOn: true,
-        pumpNote: pumpOn ? 'AI auto-watering active' : 'Soil moisture optimal'
-      };
-
-      appendLog(JSON.stringify(packet), 'SIM');
-      applyPayload(packet);
-    }
-
-    function toggleSimulation() {
-      if (simInterval) {
-        clearInterval(simInterval);
-        simInterval = null;
-        el.simToggleText.textContent = 'Simulate Data';
-        el.simToggleBtn.classList.remove('bg-kisan-primary', 'text-white');
-        el.simToggleBtn.classList.add('bg-kisan-soft', 'text-kisan-primary');
-        showToast('Simulation stopped');
-      } else {
-        generateSimulatedPacket();
-        simInterval = setInterval(generateSimulatedPacket, 2500);
-        el.simToggleText.textContent = 'Stop Simulation';
-        el.simToggleBtn.classList.remove('bg-kisan-soft', 'text-kisan-primary');
-        el.simToggleBtn.classList.add('bg-kisan-primary', 'text-white');
-        showToast('Simulating live ESP32 field data');
-      }
-    }
-
-    el.simToggleBtn.addEventListener('click', toggleSimulation);
+    document.getElementById('hostInput').value = defaultBaseUrl();
+    pollWifiState(true);
+    requestAdvice();
+    setInterval(() => pollWifiState(false), 2000);
   </script>
 </body>
 </html>
